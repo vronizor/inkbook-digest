@@ -1,0 +1,25 @@
+# A pushed commit whose message says [release] (or [release minor], [release major])
+# gets the next v* tag, once the tests pass; the Pi then deploys it.
+# Run workflow = dry run. See vronizor/joanpi-home, site/docs/deploy.html.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Dry run, tags nothing. Bump to plan
+        type: choice
+        options: [release, minor, major]
+        default: release
+
+jobs:
+  release:
+    uses: vronizor/joanpi-home/.github/workflows/release.yml@main
+    permissions:
+      contents: write
+    with:
+      test-command: uv run python -m unittest discover -s tests
+      dry-run: ${{ github.event_name == 'workflow_dispatch' }}
+      bump: ${{ inputs.bump || '' }}
