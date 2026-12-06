@@ -17,6 +17,7 @@
   .toc .d { color: #888; }
   .article { margin-top: 28px; }
   .article + .article { border-top: 1px solid #ccc; padding-top: 24px; }
+  .picked { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #7b6cf0; margin: 0 0 4px; }
   h2 { font-size: 24px; line-height: 1.25; margin: 0 0 6px; }
   h2 a { color: inherit; text-decoration: none; }
   .meta { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 13px; color: #888; margin: 0 0 6px; }
@@ -40,13 +41,14 @@
   {% if fmt == "full" and articles|length > 1 %}
   <ol class="toc">
     {% for a in articles %}
-    <li><a href="#a{{ loop.index }}">{{ a.title }}</a> <span class="d">· {{ a.domain }}</span></li>
+    <li><a href="#a{{ loop.index }}">{{ a.title }}</a> <span class="d">· {{ a.domain }}{% if a.picked_by %} · picked by {{ a.picked_by }}{% endif %}</span></li>
     {% endfor %}
   </ol>
   {% endif %}
 
   {% for a in articles %}
   <div class="article" id="a{{ loop.index }}">
+    {% if a.picked_by %}<p class="picked">Picked by {{ a.picked_by }}</p>{% endif %}
     <h2>{% if a.url %}<a href="{{ a.url }}">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %}</h2>
     {% if a.meta %}<p class="meta">{{ a.meta }}</p>{% endif %}
     {% if fmt == "full" %}

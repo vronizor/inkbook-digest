@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlparse
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from digest import mailer, store
+from digest import intake, mailer, store
 from digest.config import Config
 from digest.reader import tag_names, word_count
 
@@ -207,7 +207,27 @@ def _strip_leading_title(body: str, title: str) -> str:
     return body
 
 
-def _prepare(article: dict) -> dict:
+def _first_name(text: str | None) -> str:
+    words = (text or "").split()
+    return words[0][:1].upper() + words[0][1:] if words else ""
+
+
+def picker_names(cfg: Config, conn) -> dict[str, str]:
+    """Sender tag -> first name shown as "Picked by"; the owner's own picks stay unlabeled."""
+    names = {tag: _first_name(name) for name, tag in cfg.intake_senders}
+    for sub in store.list_subscribers(conn):
+        names[intake.subscriber_tag(sub)] = (
+            _first_name(sub["name"]) or _first_name(sub["sender_name"]) or intake.subscriber_tag(sub)
+        )
+    return names
+
+
+def _picked_by(article: dict, pickers: dict[str, str]) -> str:
+    names = list(dict.fromkeys(pickers[t] for t in tag_names(article) if t in pickers))
+    return " & ".join(names)
+
+
+def _prepare(article: dict, pickers: dict[str, str]) -> dict:
     url = article.get("source_url") or article.get("url") or ""
     raw = article.get("html_content") or article.get("content") or ""
     body = _strip_leading_title(sanitize_html(raw, url or None), article.get("title") or "")
@@ -228,6 +248,7 @@ def _prepare(article: dict) -> dict:
         "body_text": html_to_text(body),
         "blurb": summary or _first_words(html_to_text(body), TEASER_WORDS),
         "words": words,
+        "picked_by": _picked_by(article, pickers),
     }
 
 
@@ -244,18 +265,27 @@ def subject_for(fmt: str, today: date, volume: int, count: int) -> str:
 def _render_text(fmt: str, articles: list[dict], sender_name: str, issue: str) -> str:
     out = [f"{sender_name} — {issue}", ""]
     if fmt == "full":
-        out += [f"{i}. {a['title']} ({a['domain']})" for i, a in enumerate(articles, 1)]
+        out += [
+            f"{i}. {a['title']} ({a['domain']}{', picked by ' + a['picked_by'] if a['picked_by'] else ''})"
+            for i, a in enumerate(articles, 1)
+        ]
         out.append("")
     for a in articles:
-        out += ["=" * 60, a["title"], a["meta"], f"Read at {a['domain']}: {a['url']}", ""]
+        out += ["=" * 60]
+        if a["picked_by"]:
+            out.append(f"Picked by {a['picked_by']}")
+        out += [a["title"], a["meta"], f"Read at {a['domain']}: {a['url']}", ""]
         out.append(a["body_text"] if fmt == "full" else a["blurb"])
         out.append("")
     out.append("Reply to this email to stop receiving it.")
     return "\n".join(out)
 
 
-def render(fmt: str, articles: list[dict], *, today: date, volume: int, sender_name: str) -> dict:
-    prepared = [_prepare(a) for a in articles]
+def render(
+    fmt: str, articles: list[dict], *, today: date, volume: int, sender_name: str,
+    pickers: dict[str, str] | None = None,
+) -> dict:
+    prepared = [_prepare(a, pickers or {}) for a in articles]
     issue = _issue_label(today, volume)
     total_words = sum(a["words"] for a in prepared)
     html = _templates.get_template("email.html").render(
@@ -275,12 +305,17 @@ def emails_dir(data_dir: Path, digest_key: int | str) -> Path:
     return data_dir / "emails" / str(digest_key)
 
 
-def render_and_save(cfg: Config, digest_key: int | str, today: date, volume: int, articles: list[dict]) -> Path:
+def render_and_save(
+    cfg: Config, digest_key: int | str, today: date, volume: int, articles: list[dict],
+    pickers: dict[str, str],
+) -> Path:
     out_dir = emails_dir(cfg.data_dir, digest_key)
     out_dir.mkdir(parents=True, exist_ok=True)
     meta: dict = {"articles": len(articles), "date": today.isoformat(), "volume": volume, "subjects": {}}
     for fmt in FORMATS:
-        rendered = render(fmt, articles, today=today, volume=volume, sender_name=cfg.share_sender_name)
+        rendered = render(
+            fmt, articles, today=today, volume=volume, sender_name=cfg.share_sender_name, pickers=pickers,
+        )
         (out_dir / f"{fmt}.html").write_text(rendered["html"])
         (out_dir / f"{fmt}.txt").write_text(rendered["text"])
         meta["subjects"][fmt] = rendered["subject"]
@@ -352,7 +387,7 @@ def share_digest(
         log.info(f"sharing: no articles tagged {cfg.share_tag!r} in this digest, nothing to send")
         return []
     try:
-        render_and_save(cfg, digest_id, today, volume, shared)
+        render_and_save(cfg, digest_id, today, volume, shared, picker_names(cfg, conn))
     except Exception as e:
         log.exception(f"sharing: render failed: {e}")
         return [f"render failed: {e}"]
@@ -370,5 +405,10 @@ def render_dry_run(cfg: Config, today: date, volume: int, articles: list[dict]) 
     if not shared:
         log.info(f"dry-run sharing: no articles tagged {cfg.share_tag!r}")
         return
-    out_dir = render_and_save(cfg, "dry-run", today, volume, shared)
+    conn = store.connect(cfg.data_dir)
+    try:
+        pickers = picker_names(cfg, conn)
+    finally:
+        conn.close()
+    out_dir = render_and_save(cfg, "dry-run", today, volume, shared, pickers)
     log.info(f"dry-run sharing: {len(shared)} article(s) rendered to {out_dir}, nothing sent")

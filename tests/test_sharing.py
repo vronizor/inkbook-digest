@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import smtplib
 import tempfile
@@ -92,6 +93,22 @@ class SelectionAndRenderTest(unittest.TestCase):
         self.assertEqual(out["html"].count("Title 1"), 1)
         self.assertIn("<p>Body</p>", out["html"])
 
+    def test_picked_by_names_friend_picks_only(self):
+        arts = [_article(1, ["toepub", "anna"]), _article(2, ["toepub"]), _article(3, ["anna", "marc"])]
+        pickers = {"anna": "Anna", "marc": "Marc"}
+        out = sharing.render(
+            "full", arts, today=date(2026, 10, 25), volume=1, sender_name="P", pickers=pickers
+        )
+        self.assertEqual(out["html"].count('class="picked">Picked by Anna<'), 1)
+        self.assertIn("Picked by Anna &amp; Marc", out["html"])
+        self.assertEqual(out["html"].count('class="picked"'), 2)
+        self.assertIn("1. Title 1 (example.com, picked by Anna)", out["text"])
+        self.assertIn("2. Title 2 (example.com)", out["text"])
+        teaser = sharing.render(
+            "teaser", arts, today=date(2026, 10, 25), volume=1, sender_name="P", pickers=pickers
+        )
+        self.assertIn("Picked by Anna", teaser["html"])
+
     def test_title_is_escaped(self):
         art = _article(1, [])
         art["title"] = "<script>x</script>"
@@ -148,6 +165,24 @@ class DeliveryTest(unittest.TestCase):
         last = store.last_delivery_by_email(self.conn)
         self.assertEqual(last["full@example.com"]["status"], "failed")
         self.assertEqual(last["both@example.com"]["status"], "sent")
+
+    def test_picker_names_from_subscribers_and_env(self):
+        store.set_subscriber_sender_name(self.conn, 1, "Félix Dupont")
+        names = sharing.picker_names(self.cfg, self.conn)
+        self.assertEqual(names["f"], "F")
+        cfg = dataclasses.replace(self.cfg, intake_senders=(("patrick sisson", "pat"),))
+        self.assertEqual(sharing.picker_names(cfg, self.conn)["pat"], "Patrick")
+
+    def test_shared_email_credits_subscriber_pick(self):
+        store.add_subscriber(self.conn, "anna@example.com", "anna lopez", "full", sender_name="Anna Lopez")
+        sent = []
+        with mock.patch.object(mailer, "_send", lambda h, p, u, pw, msg: sent.append(msg)):
+            sharing.share_digest(
+                self.cfg, self.conn, self.digest_id, date(2026, 10, 25), 1,
+                [_article(1, ["toshare", "anna"]), _article(3, ["toshare"])],
+            )
+        html = sent[0].get_body(("html",)).get_content()
+        self.assertEqual(html.count("Picked by Anna"), 1)
 
     def test_nothing_shared_sends_nothing(self):
         with mock.patch.object(mailer, "_send") as send:
