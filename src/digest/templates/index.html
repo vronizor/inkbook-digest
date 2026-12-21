@@ -22,13 +22,16 @@
   <div class="chart-head">
     <div>
       <h2 class="h2" data-view-only="weekly">How much I read</h2>
-      <h2 class="h2" data-view-only="cumul" hidden>Added vs read</h2>
+      <h2 class="h2" data-view-only="cumul" hidden>Added vs sent</h2>
+      <h2 class="h2" data-view-only="pool" hidden>The pool</h2>
       <p class="mono small muted" data-view-only="weekly">words per week · number in the bar = articles · <span class="budget-key" aria-hidden="true"></span> budget {{ chart.budget_k }}</p>
-      <p class="mono small muted" data-view-only="cumul" hidden>running totals{% if chart.has_pool_history %} since {{ chart.history_from }}{% endif %} · tap a week</p>
+      <p class="mono small muted" data-view-only="cumul" hidden>running totals since the first issue · gap = in pool · tap a week</p>
+      <p class="mono small muted" data-view-only="pool" hidden>words in the pool · bars: added up, sent down · tap a week</p>
     </div>
     <div class="seg" role="group" aria-label="Chart view">
       <button type="button" data-view="weekly" aria-pressed="true">Weekly</button>
       <button type="button" data-view="cumul" aria-pressed="false">Cumulative</button>
+      <button type="button" data-view="pool" aria-pressed="false">Pool</button>
     </div>
   </div>
 
@@ -47,32 +50,53 @@
 
   <div data-view-only="cumul" hidden>
     <div class="cumul">
-      <svg viewBox="0 0 {{ chart.view_w }} {{ chart.view_h }}" preserveAspectRatio="none" role="img" aria-label="Cumulative words added to the pool and read; the gap is how much the pool grew">
+      <svg viewBox="0 0 {{ chart.view_w }} {{ chart.view_h }}" preserveAspectRatio="none" role="img" aria-label="Cumulative words added to the pool and sent; the gap is the pool">
         {% if chart.has_pool_history %}
         <polygon points="{{ chart.gap_pts }}" class="cumul-gap"></polygon>
         <polyline points="{{ chart.saved_pts }}" class="cumul-saved"></polyline>
         {% endif %}
-        <polyline points="{{ chart.read_pts }}" class="cumul-read"></polyline>
+        <polyline points="{{ chart.sent_pts }}" class="cumul-sent"></polyline>
         <line class="cumul-sel" x1="0" y1="0" x2="0" y2="{{ chart.view_h }}"></line>
       </svg>
+      {% for g in chart.gap_labels %}<span class="gap-label mono" style="top: {{ g.top }}%; {% if loop.last %}right: {{ 100 - g.x }}%{% else %}left: {{ g.x }}%{% endif %}">{{ g.words }} in pool</span>{% endfor %}
       <div class="cumul-hit">
         {% for w in chart.weeks %}<button type="button" data-week="{{ loop.index0 }}" aria-label="Week of {{ w.full }}"></button>{% endfor %}
       </div>
     </div>
     <div class="axis axis-spread mono">{% for w in chart.weeks %}<span><i>{{ w.day }}</i><i class="axis-month">{{ w.month }}</i></span>{% endfor %}</div>
-    <table class="ledger mono">
-      <thead><tr><th data-l="week"></th><th>words</th><th>articles</th></tr></thead>
-      <tbody>
-        {% if chart.has_pool_history %}<tr><td><i class="lg-saved"></i>added</td><td data-l="added"></td><td data-l="added_n"></td></tr>{% endif %}
-        <tr><td><i class="lg-read"></i>read</td><td data-l="words"></td><td data-l="n"></td></tr>
-        <tr class="ledger-total"><td>in pool</td><td data-l="pool"></td><td data-l="pool_n"></td></tr>
-      </tbody>
-    </table>
-    {% if chart.has_pool_history %}<p class="mono small muted ledger-note"><i class="lg-gap"></i><span data-l="growth"></span></p>{% endif %}
     {% if not chart.has_pool_history %}
-    <p class="mono small muted">Only words read so far. The "added to pool" line appears once two weeks have pool snapshots (one is taken every day).</p>
+    <p class="mono small muted">Only words sent so far. The "added to pool" line appears once two weeks have pool snapshots (one is taken every day).</p>
     {% endif %}
   </div>
+
+  <div data-view-only="pool" hidden>
+    {% if chart.pool_view %}
+    <div class="pool-chart">
+      <div class="pool-level">
+        {% for t in chart.pool_view.ticks %}<div class="pool-tick mono" style="bottom: {{ t.pct }}%"><span>{{ t.label }}</span></div>{% endfor %}
+        <svg viewBox="0 0 {{ chart.view_w }} {{ chart.view_h }}" preserveAspectRatio="none" role="img" aria-label="Words in the pool at the end of each week"><polyline points="{{ chart.pool_view.line_pts }}" class="cumul-sent"></polyline></svg>
+      </div>
+      <div class="pool-flows">
+        {% for f in chart.pool_view.flows %}<span><i class="flow-added"><b style="height: {{ f.added_h }}%"></b></i><i class="flow-sent"><b style="height: {{ f.sent_h }}%"></b></i></span>{% endfor %}
+      </div>
+      <div class="pool-hit">
+        {% for w in chart.weeks %}<button type="button" data-week="{{ loop.index0 }}" aria-label="Week of {{ w.full }}"></button>{% endfor %}
+      </div>
+    </div>
+    <div class="axis axis-pool mono">{% for w in chart.weeks %}<span><i>{{ w.day }}</i><i class="axis-month">{{ w.month }}</i></span>{% endfor %}</div>
+    {% else %}
+    <p class="mono small muted">Appears once two weeks have pool snapshots (one is taken every day).</p>
+    {% endif %}
+  </div>
+
+  <table class="ledger mono" data-view-only="cumul pool" hidden>
+    <thead><tr><th data-l="week"></th><th>words</th><th>articles</th></tr></thead>
+    <tbody>
+      {% if chart.has_pool_history %}<tr><td><i class="lg-saved"></i>added</td><td data-l="added"></td><td data-l="added_n"></td></tr>{% endif %}
+      <tr><td><i class="lg-sent"></i>sent</td><td data-l="words"></td><td data-l="n"></td></tr>
+      <tr class="ledger-total"><td>in pool</td><td data-l="pool"></td><td data-l="pool_n"></td></tr>
+    </tbody>
+  </table>
 
   <p class="readout mono" id="readout" data-view-only="weekly"></p>
 </section>
@@ -333,10 +357,9 @@
       added: signed(w.added), added_n: signed(w.added_n),
       words: fmt(w.words), n: fmt(w.n),
       pool: w.pool === null ? '–' : fmt(w.pool), pool_n: w.pool_n === null ? '–' : fmt(w.pool_n),
-      growth: w.growth === null ? 'gap = pool growth' : 'gap = pool growth since {{ chart.history_from }}: ' + signed(w.growth),
     };
     chart.querySelectorAll('[data-l]').forEach((el) => { el.textContent = cells[el.dataset.l]; });
-    chart.querySelectorAll('.bar').forEach((b) => b.classList.toggle('is-selected', Number(b.dataset.week) === i));
+    chart.querySelectorAll('.bar, .pool-hit button').forEach((b) => b.classList.toggle('is-selected', Number(b.dataset.week) === i));
     const x = weeks.length > 1 ? i / (weeks.length - 1) * viewW : 0;
     sel.setAttribute('x1', x);
     sel.setAttribute('x2', x);
@@ -345,9 +368,10 @@
   chart.querySelectorAll('[data-week]').forEach((el) => el.addEventListener('click', () => { picked = true; select(Number(el.dataset.week)); }));
   chart.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', () => {
     const view = btn.dataset.view;
+    chart.dataset.current = view;
     chart.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-    chart.querySelectorAll('[data-view-only]').forEach((el) => { el.hidden = el.dataset.viewOnly !== view; });
-    if (!picked) select(view === 'cumul' ? weeks.length - 1 : lastRead);
+    chart.querySelectorAll('[data-view-only]').forEach((el) => { el.hidden = !el.dataset.viewOnly.split(' ').includes(view); });
+    if (!picked) select(view === 'weekly' ? lastRead : weeks.length - 1);
     try { localStorage.setItem('kiosk-chart-view', view); } catch (e) {}
   }));
   try {

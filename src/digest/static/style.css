@@ -98,13 +98,32 @@ summary.btn::-webkit-details-marker { display: none; }
 .cumul svg { width: 100%; height: 220px; display: block; }
 .cumul-gap { fill: var(--gap); }
 .cumul-saved { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
-.cumul-read { fill: none; stroke: var(--ink); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.cumul-sent { fill: none; stroke: var(--ink); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 .cumul-sel { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .cumul-hit { position: absolute; inset: 0; display: flex; }
 .cumul-hit button { flex: 1; background: transparent; border: 0; cursor: pointer; }
+.gap-label { position: absolute; transform: translateY(-50%); padding: 0 8px; font-size: 12px; font-weight: 500; }
+.pool-chart { position: relative; margin-top: 22px; padding-left: 44px; }
+.pool-level { position: relative; height: 170px; }
+.pool-level svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pool-tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--rule); font-size: 11px; color: var(--muted); }
+.pool-tick span { position: absolute; right: 100%; padding-right: 8px; transform: translateY(-50%); }
+.pool-flows { display: flex; margin-top: 18px; }
+.pool-flows > span { flex: 1; }
+.pool-flows i { display: flex; justify-content: center; height: 56px; }
+.pool-flows b { width: 56%; max-width: 40px; }
+.flow-added { align-items: flex-end; border-bottom: 1.5px solid var(--ink); }
+.flow-added b { background: #B4B4AD; }
+.flow-sent { align-items: flex-start; }
+.flow-sent b { background: var(--ink); }
+.pool-hit { position: absolute; inset: 0 0 0 44px; display: flex; }
+.pool-hit button { flex: 1; background: transparent; border: 0; cursor: pointer; }
+.pool-hit button.is-selected { background: rgb(17 17 17 / 0.06); }
+.axis.axis-pool { gap: 0; padding-left: 44px; }
 .lg-saved { width: 22px; border-top: 2px dashed var(--ink); }
-.lg-read { width: 22px; border-top: 2.5px solid var(--ink); }
-.lg-gap { width: 14px; height: 10px; background: var(--gap); }
+.lg-sent { width: 22px; border-top: 2.5px solid var(--ink); }
+.chart[data-current="pool"] .lg-saved, .chart[data-current="pool"] .lg-sent { width: 14px; height: 10px; margin: 0 16px 0 0; border: 0; background: var(--ink); }
+.chart[data-current="pool"] .lg-saved { background: #B4B4AD; }
 .ledger { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ledger th, .ledger td { padding: 5px 0; text-align: right; }
 .ledger th:first-child, .ledger td:first-child { text-align: left; }
@@ -113,8 +132,6 @@ summary.btn::-webkit-details-marker { display: none; }
 .ledger td:first-child i { display: inline-block; vertical-align: middle; margin-right: 8px; }
 .ledger-total td { border-top: 1.5px solid var(--ink); font-weight: 600; padding-top: 7px; }
 .ledger-total td:first-child { padding-left: 30px; }
-.ledger-note { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
-.ledger-note i { flex: none; }
 .readout { margin: 16px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 13px; }
 
 .edition { border-bottom: 1px solid var(--rule); }

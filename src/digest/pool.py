@@ -129,13 +129,27 @@ def monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
+def window_start(today: date, weeks: int = CHART_WEEKS) -> date:
+    return monday(today) - timedelta(weeks=weeks - 1)
+
+
+def _utc_iso(day: date, tz: str) -> str:
+    return datetime.combine(day, datetime.min.time(), ZoneInfo(tz)).astimezone(timezone.utc).isoformat()
+
+
+def sent_before(conn: sqlite3.Connection, tz: str, day: date) -> int:
+    return conn.execute(
+        "SELECT COALESCE(SUM(total_words), 0) FROM digests WHERE status = 'sent' AND sent_at < ?",
+        (_utc_iso(day, tz),),
+    ).fetchone()[0]
+
+
 def weekly(conn: sqlite3.Connection, tz: str, today: date, weeks: int = CHART_WEEKS) -> list[dict]:
     zone = ZoneInfo(tz)
-    first = monday(today) - timedelta(weeks=weeks - 1)
-    start_utc = datetime.combine(first, datetime.min.time(), zone).astimezone(timezone.utc).isoformat()
+    first = window_start(today, weeks)
     buckets = {first + timedelta(weeks=i): {"words": 0, "n": 0} for i in range(weeks)}
     for sent_at, words in conn.execute(
-        "SELECT sent_at, word_count FROM sent_articles WHERE sent_at >= ?", (start_utc,)
+        "SELECT sent_at, word_count FROM sent_articles WHERE sent_at >= ?", (_utc_iso(first, tz),)
     ):
         wk = monday(datetime.fromisoformat(sent_at).astimezone(zone).date())
         if wk in buckets:
@@ -158,30 +172,63 @@ def _month(wk: date, prev: date | None) -> str:
     return f"{wk:%b}" if prev is None or prev.month != wk.month else ""
 
 
-def chart_view(rows: list[dict], budget: int) -> dict:
+def axis_ticks(lo: int, hi: int) -> list[int]:
+    span = max(hi - lo, 1000)
+    step = next(m * 10**e for e in range(3, 9) for m in (1, 2, 5) if span / (m * 10**e) <= 4)
+    ticks = list(range(lo // step * step, hi + step, step))
+    return ticks if len(ticks) > 1 else [*ticks, ticks[0] + step]
+
+
+def pool_view(weeks: list[dict]) -> dict | None:
+    known = [(i, w["pool"]) for i, w in enumerate(weeks) if w["pool"] is not None]
+    if len(known) < 2:
+        return None
+    ticks = axis_ticks(min(p for _, p in known), max(p for _, p in known))
+    lo, hi = ticks[0], ticks[-1]
+
+    def pct(v: int) -> float:
+        return round((v - lo) / (hi - lo) * 100, 1)
+
+    flow_top = max([w["words"] for w in weeks] + [w["added"] or 0 for w in weeks] + [1])
+    n = len(weeks)
+    return {
+        "line_pts": " ".join(f"{(i + 0.5) / n * VIEW_W:.1f},{VIEW_H * (1 - pct(p) / 100):.1f}" for i, p in known),
+        "ticks": [{"label": approx_words(t), "pct": pct(t)} for t in ticks],
+        "flows": [
+            {
+                "added_h": round(max(w["added"] or 0, 0) / flow_top * 100, 1),
+                "sent_h": round(w["words"] / flow_top * 100, 1),
+            }
+            for w in weeks
+        ],
+    }
+
+
+def chart_view(rows: list[dict], budget: int, sent_before: int = 0) -> dict:
     n = len(rows)
     top = max([r["words"] for r in rows] + [budget]) * 1.15
     xs = [round(i / (n - 1) * VIEW_W, 1) if n > 1 else 0 for i in range(n)]
 
-    read_cum, total = [], 0
+    sent_cum, total = [], sent_before
     for r in rows:
         total += r["words"]
-        read_cum.append(total)
+        sent_cum.append(total)
     known = [i for i, r in enumerate(rows) if r["pool"] is not None]
-    base = rows[known[0]]["pool"] if known else 0
-    saved_cum = [rc + r["pool"] - base if r["pool"] is not None else None for rc, r in zip(read_cum, rows)]
+    saved_cum = [sc + r["pool"] if r["pool"] is not None else None for sc, r in zip(sent_cum, rows)]
     has_history = len(known) > 1
-    plotted = read_cum + ([saved_cum[i] for i in known] if has_history else [])
-    lo = min(plotted + [0])
-    hi = max(plotted + [1]) * 1.08
-    span = hi - lo or 1
+    hi = max(sent_cum + ([saved_cum[i] for i in known] if has_history else []) + [1]) * 1.08
 
     def y(v: float) -> float:
-        return round(VIEW_H - (v - lo) / span * VIEW_H, 1)
+        return round(VIEW_H - v / hi * VIEW_H, 1)
+
+    def gap_label(i: int) -> dict:
+        middle = y((saved_cum[i] + sent_cum[i]) / 2)
+        return {"words": approx_words(rows[i]["pool"]), "x": round(xs[i] / VIEW_W * 100, 1),
+                "top": round(middle / VIEW_H * 100, 1)}
 
     saved_pts = " ".join(f"{xs[i]},{y(saved_cum[i])}" for i in known)
-    read_pts = " ".join(f"{xs[i]},{y(v)}" for i, v in enumerate(read_cum))
-    gap_pts = saved_pts + " " + " ".join(f"{xs[i]},{y(read_cum[i])}" for i in reversed(known))
+    sent_pts = " ".join(f"{xs[i]},{y(v)}" for i, v in enumerate(sent_cum))
+    gap_pts = saved_pts + " " + " ".join(f"{xs[i]},{y(sent_cum[i])}" for i in reversed(known))
 
     weeks, prev = [], None
     for i, r in enumerate(rows):
@@ -196,7 +243,6 @@ def chart_view(rows: list[dict], budget: int) -> dict:
             "words_k": approx_words(r["words"]) if r["words"] else "",
             "h": round(r["words"] / top * 100, 1),
             "pool": r["pool"], "pool_n": r["pool_n"], "added": added, "added_n": added_n,
-            "growth": r["pool"] - base if r["pool"] is not None and has_history else None,
             "x": xs[i],
         })
         prev = r["monday"]
@@ -206,8 +252,9 @@ def chart_view(rows: list[dict], budget: int) -> dict:
         "budget_k": approx_words(budget),
         "saved_pts": saved_pts if has_history else "",
         "gap_pts": gap_pts if has_history else "",
-        "read_pts": read_pts,
+        "sent_pts": sent_pts,
+        "gap_labels": [gap_label(known[0]), gap_label(known[-1])] if has_history else [],
+        "pool_view": pool_view(weeks),
         "has_pool_history": has_history,
-        "history_from": f"{rows[known[0]]['monday'].day} {rows[known[0]]['monday']:%b}" if known else "",
         "view_w": VIEW_W, "view_h": VIEW_H,
     }

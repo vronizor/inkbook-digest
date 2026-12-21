@@ -95,21 +95,41 @@ class WeeklyTest(unittest.TestCase):
         self.assertEqual(view["weeks"][1]["added"], 55_000 - 52_000 + 8000)
         self.assertIsNone(view["weeks"][0]["added"])
         self.assertEqual(view["weeks"][1]["added_n"], 12 - 10 + 3)
-        self.assertEqual([w["growth"] for w in view["weeks"]], [0, 3000, None])
         self.assertEqual([(w["day"], w["month"]) for w in view["weeks"]], [(26, "Oct"), (2, "Nov"), (9, "")])
-        self.assertEqual(len(view["read_pts"].split()), 3)
+        self.assertEqual(len(view["sent_pts"].split()), 3)
         self.assertEqual(len(view["saved_pts"].split()), 2)
 
-    def test_cumulative_gap_is_pool_growth(self):
+    def test_cumulative_gap_is_the_pool(self):
         rows = [
             {"monday": date(2026, 10, 26), "words": 5000, "n": 1, "pool": 160_000, "pool_n": 10},
             {"monday": date(2026, 11, 2), "words": 3000, "n": 1, "pool": 170_000, "pool_n": 10},
         ]
-        view = pool.chart_view(rows, 4000)
-        saved_first = view["saved_pts"].split()[0]
-        read_first = view["read_pts"].split()[0]
-        self.assertEqual(saved_first, read_first)
-        self.assertEqual(view["history_from"], "26 Oct")
+        view = pool.chart_view(rows, 4000, sent_before=100_000)
+        per_px = 278_000 * 1.08 / pool.VIEW_H
+        ys = lambda key: [float(pt.split(",")[1]) for pt in view[key].split()]
+        gaps = [(sent - saved) * per_px for sent, saved in zip(ys("sent_pts"), ys("saved_pts"))]
+        self.assertAlmostEqual(gaps[0], 160_000, delta=per_px * 0.2)
+        self.assertAlmostEqual(gaps[1], 170_000, delta=per_px * 0.2)
+        self.assertAlmostEqual((pool.VIEW_H - ys("sent_pts")[0]) * per_px, 105_000, delta=per_px * 0.1)
+        self.assertEqual([g["words"] for g in view["gap_labels"]], ["160k", "170k"])
+
+    def test_sent_before_covers_all_earlier_issues(self):
+        self._digest("2026-05-02T06:30:00+00:00", [9000])
+        self._digest("2026-10-04T21:59:00+00:00", [1000])
+        self._digest("2026-10-04T22:30:00+00:00", [500])
+        self.assertEqual(pool.window_start(date(2026, 12, 21)), date(2026, 10, 5))
+        self.assertEqual(pool.sent_before(self.conn, TZ, date(2026, 10, 5)), 10_000)
+
+    def test_axis_ticks_enclose_values(self):
+        self.assertEqual(pool.axis_ticks(146_410, 171_406), [140_000, 150_000, 160_000, 170_000, 180_000])
+        self.assertEqual(pool.axis_ticks(150_000, 150_000), [150_000, 151_000])
+        self.assertEqual(pool.axis_ticks(0, 0), [0, 1000])
+
+    def test_pool_view_clamps_negative_added(self):
+        weeks = [{"pool": 50_000, "words": 0, "added": None}, {"pool": 40_000, "words": 4000, "added": -6000}]
+        view = pool.pool_view(weeks)
+        self.assertEqual(view["flows"][1], {"added_h": 0.0, "sent_h": 100.0})
+        self.assertIsNone(pool.pool_view(weeks[:1]))
 
     def test_single_snapshot_does_not_set_scale(self):
         rows = [
@@ -118,7 +138,7 @@ class WeeklyTest(unittest.TestCase):
         ]
         view = pool.chart_view(rows, 4000)
         self.assertFalse(view["has_pool_history"])
-        top_y = min(float(pt.split(",")[1]) for pt in view["read_pts"].split())
+        top_y = min(float(pt.split(",")[1]) for pt in view["sent_pts"].split())
         self.assertLess(top_y, pool.VIEW_H * 0.2)
 
     def test_average_issue_words_falls_back_to_budget(self):

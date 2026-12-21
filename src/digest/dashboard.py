@@ -226,7 +226,11 @@ def dashboard(request: Request):
                 pool.average_issue_words(conn, word_budget),
                 pool.words_around(conn, side["now"].date() - timedelta(days=pool.MONTH_LOOKBACK_DAYS)),
             )
-        chart = pool.chart_view(pool.weekly(conn, cfg.tz, side["now"].date()), word_budget)
+        chart_today = side["now"].date()
+        chart = pool.chart_view(
+            pool.weekly(conn, cfg.tz, chart_today), word_budget,
+            pool.sent_before(conn, cfg.tz, pool.window_start(chart_today)),
+        )
 
         subscribers = store.list_subscribers(conn)
         last_delivery = store.last_delivery_by_email(conn)
@@ -252,7 +256,7 @@ def dashboard(request: Request):
             "pool_summary": pool_summary, "queue_error": queue_error,
             "chart": chart,
             "chart_weeks_json": [
-                {k: w[k] for k in ("full", "words", "n", "pool", "pool_n", "added", "added_n", "growth")} for w in chart["weeks"]
+                {k: w[k] for k in ("full", "words", "n", "pool", "pool_n", "added", "added_n")} for w in chart["weeks"]
             ],
             "totals": totals, "editions": editions, "runs": runs,
             "word_budget": word_budget, "wb_min": WB_MIN, "wb_max": WB_MAX,
