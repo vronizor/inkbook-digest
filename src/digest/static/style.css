@@ -131,7 +131,7 @@ summary.btn::-webkit-details-marker { display: none; }
 .ledger thead th:first-child { color: var(--ink); }
 .ledger td:first-child i { display: inline-block; vertical-align: middle; margin-right: 8px; }
 .ledger-total td { border-top: 1.5px solid var(--ink); font-weight: 600; padding-top: 7px; }
-.ledger-total td:first-child { padding-left: 30px; }
+.ledger-sum td:first-child, .ledger-total td:first-child { padding-left: 30px; }
 .readout { margin: 16px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 13px; }
 
 .edition { border-bottom: 1px solid var(--rule); }

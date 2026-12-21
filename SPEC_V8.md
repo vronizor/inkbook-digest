@@ -18,7 +18,7 @@ Sidebar: Kiosk (with anchors to Editions, Readers, Press room), Library, schedul
    - The month-ago clause uses the snapshot closest to 30 days ago, within ±7 days; omitted otherwise.
 2. **Chart**, last 12 weeks (Monday-based, local time), toggle remembered per browser:
    - *Weekly*: words sent per week, article count inside each bar, dashed budget line.
-   - *Cumulative*: running totals since the first issue. Solid line: words sent. Dashed line: sent + pool. The gap is the pool itself, labelled at both ends, and the lines can't cross. The dashed line appears once two weeks have snapshots.
+   - *Cumulative*: running totals since the first issue. Solid line: words sent. Dashed line: sent + pool. The gap is the pool itself, labelled at both ends, and the lines can't cross. The table adds words and articles sent up to the end of the selected week. The dashed line appears once two weeks have snapshots.
    - *Pool*: pool size at each week's end on its own labelled scale (not from zero, the swings would vanish), with words added (up) and sent (down) per week underneath.
    - Clicking a week shows words, articles, average length, words added that week (Δpool + read) and pool size.
 3. **Editions**: expandable rows (date, articles, words, emailed count, status / failed emails), article list with domain and length, EPUB and email preview links. Six shown, the rest behind "Show older".

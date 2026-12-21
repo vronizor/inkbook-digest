@@ -104,7 +104,7 @@ class WeeklyTest(unittest.TestCase):
             {"monday": date(2026, 10, 26), "words": 5000, "n": 1, "pool": 160_000, "pool_n": 10},
             {"monday": date(2026, 11, 2), "words": 3000, "n": 1, "pool": 170_000, "pool_n": 10},
         ]
-        view = pool.chart_view(rows, 4000, sent_before=100_000)
+        view = pool.chart_view(rows, 4000, sent_before=(100_000, 40))
         per_px = 278_000 * 1.08 / pool.VIEW_H
         ys = lambda key: [float(pt.split(",")[1]) for pt in view[key].split()]
         gaps = [(sent - saved) * per_px for sent, saved in zip(ys("sent_pts"), ys("saved_pts"))]
@@ -112,13 +112,14 @@ class WeeklyTest(unittest.TestCase):
         self.assertAlmostEqual(gaps[1], 170_000, delta=per_px * 0.2)
         self.assertAlmostEqual((pool.VIEW_H - ys("sent_pts")[0]) * per_px, 105_000, delta=per_px * 0.1)
         self.assertEqual([g["words"] for g in view["gap_labels"]], ["160k", "170k"])
+        self.assertEqual([(w["sent_total"], w["sent_total_n"]) for w in view["weeks"]], [(105_000, 41), (108_000, 42)])
 
     def test_sent_before_covers_all_earlier_issues(self):
         self._digest("2026-05-02T06:30:00+00:00", [9000])
         self._digest("2026-10-04T21:59:00+00:00", [1000])
         self._digest("2026-10-04T22:30:00+00:00", [500])
         self.assertEqual(pool.window_start(date(2026, 12, 21)), date(2026, 10, 5))
-        self.assertEqual(pool.sent_before(self.conn, TZ, date(2026, 10, 5)), 10_000)
+        self.assertEqual(pool.sent_before(self.conn, TZ, date(2026, 10, 5)), (10_000, 2))
 
     def test_axis_ticks_enclose_values(self):
         self.assertEqual(pool.axis_ticks(146_410, 171_406), [140_000, 150_000, 160_000, 170_000, 180_000])

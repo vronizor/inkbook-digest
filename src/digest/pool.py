@@ -137,11 +137,11 @@ def _utc_iso(day: date, tz: str) -> str:
     return datetime.combine(day, datetime.min.time(), ZoneInfo(tz)).astimezone(timezone.utc).isoformat()
 
 
-def sent_before(conn: sqlite3.Connection, tz: str, day: date) -> int:
+def sent_before(conn: sqlite3.Connection, tz: str, day: date) -> tuple[int, int]:
     return conn.execute(
-        "SELECT COALESCE(SUM(total_words), 0) FROM digests WHERE status = 'sent' AND sent_at < ?",
+        "SELECT COALESCE(SUM(total_words), 0), COALESCE(SUM(article_count), 0) FROM digests WHERE status = 'sent' AND sent_at < ?",
         (_utc_iso(day, tz),),
-    ).fetchone()[0]
+    ).fetchone()
 
 
 def weekly(conn: sqlite3.Connection, tz: str, today: date, weeks: int = CHART_WEEKS) -> list[dict]:
@@ -204,15 +204,18 @@ def pool_view(weeks: list[dict]) -> dict | None:
     }
 
 
-def chart_view(rows: list[dict], budget: int, sent_before: int = 0) -> dict:
+def chart_view(rows: list[dict], budget: int, sent_before: tuple[int, int] = (0, 0)) -> dict:
     n = len(rows)
     top = max([r["words"] for r in rows] + [budget]) * 1.15
     xs = [round(i / (n - 1) * VIEW_W, 1) if n > 1 else 0 for i in range(n)]
 
-    sent_cum, total = [], sent_before
+    sent_cum, sent_n_cum = [], []
+    total, total_n = sent_before
     for r in rows:
         total += r["words"]
+        total_n += r["n"]
         sent_cum.append(total)
+        sent_n_cum.append(total_n)
     known = [i for i, r in enumerate(rows) if r["pool"] is not None]
     saved_cum = [sc + r["pool"] if r["pool"] is not None else None for sc, r in zip(sent_cum, rows)]
     has_history = len(known) > 1
@@ -243,6 +246,7 @@ def chart_view(rows: list[dict], budget: int, sent_before: int = 0) -> dict:
             "words_k": approx_words(r["words"]) if r["words"] else "",
             "h": round(r["words"] / top * 100, 1),
             "pool": r["pool"], "pool_n": r["pool_n"], "added": added, "added_n": added_n,
+            "sent_total": sent_cum[i], "sent_total_n": sent_n_cum[i],
             "x": xs[i],
         })
         prev = r["monday"]

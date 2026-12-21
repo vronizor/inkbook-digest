@@ -95,6 +95,7 @@
       {% if chart.has_pool_history %}<tr><td><i class="lg-saved"></i>added</td><td data-l="added"></td><td data-l="added_n"></td></tr>{% endif %}
       <tr><td><i class="lg-sent"></i>sent</td><td data-l="words"></td><td data-l="n"></td></tr>
       <tr class="ledger-total"><td>in pool</td><td data-l="pool"></td><td data-l="pool_n"></td></tr>
+      <tr class="ledger-sum" data-view-only="cumul" hidden><td>sent to date</td><td data-l="sent_total"></td><td data-l="sent_total_n"></td></tr>
     </tbody>
   </table>
 
@@ -357,6 +358,7 @@
       added: signed(w.added), added_n: signed(w.added_n),
       words: fmt(w.words), n: fmt(w.n),
       pool: w.pool === null ? '–' : fmt(w.pool), pool_n: w.pool_n === null ? '–' : fmt(w.pool_n),
+      sent_total: fmt(w.sent_total), sent_total_n: fmt(w.sent_total_n),
     };
     chart.querySelectorAll('[data-l]').forEach((el) => { el.textContent = cells[el.dataset.l]; });
     chart.querySelectorAll('.bar, .pool-hit button').forEach((b) => b.classList.toggle('is-selected', Number(b.dataset.week) === i));

@@ -256,7 +256,7 @@ def dashboard(request: Request):
             "pool_summary": pool_summary, "queue_error": queue_error,
             "chart": chart,
             "chart_weeks_json": [
-                {k: w[k] for k in ("full", "words", "n", "pool", "pool_n", "added", "added_n")} for w in chart["weeks"]
+                {k: w[k] for k in ("full", "words", "n", "pool", "pool_n", "added", "added_n", "sent_total", "sent_total_n")} for w in chart["weeks"]
             ],
             "totals": totals, "editions": editions, "runs": runs,
             "word_budget": word_budget, "wb_min": WB_MIN, "wb_max": WB_MAX,
