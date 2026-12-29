@@ -58,7 +58,7 @@ Friends email links to your Reader library address; Reader only stores those as 
 
 Star articles from Editions, the Best of page, the link at the end of each article in the EPUB, or by tagging them `favorite` in Reader (`F` on the web). `/best` lists them per year, oldest read first or in your own order, with notes and a "Copy for email" button. Subscribers never see any of it. See [SPEC_V9.md](SPEC_V9.md).
 
-EPUBs built before v1.5 have no star link; `python -m digest.recover --since YYYY-MM-DD --force` rebuilds them.
+EPUBs built before v1.6 have no star link; `python -m digest.recover --since YYYY-MM-DD --force` rebuilds them.
 
 ### OPDS
 
