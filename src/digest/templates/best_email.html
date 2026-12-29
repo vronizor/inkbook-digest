@@ -1,0 +1,7 @@
+<div id="email-body" style="font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.5; color: #111111;">
+<p style="margin: 0 0 18px;"><b>{{ email.heading }}</b></p>
+{% for f in email["items"] %}
+<p style="margin: 0 0 18px;"><b>{{ f.title }}</b>{% if f.byline %}<br><span style="color: #555555;">{{ f.byline }}</span>{% endif %}{% if f.note %}<br>{{ f.note }}{% endif %}{% if f.links %}<br>{% for l in f.links %}<a href="{{ l.url }}">{{ l.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</p>
+{% endfor %}
+</div>
+<textarea id="email-text" hidden>{{ "\n" ~ email.text }}</textarea>

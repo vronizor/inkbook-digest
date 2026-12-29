@@ -24,10 +24,11 @@
       <a href="/#editions" class="nav-item nav-sub">Editions</a>
       <a href="/#readers" class="nav-item nav-sub">Readers{% if failed_links %}<span class="mono small">{{ failed_links }} failed</span>{% endif %}</a>
       <a href="/#press" class="nav-item nav-sub">Press room</a>
-      <a href="/library" class="nav-item nav-sep"{% if page == "library" %} aria-current="page"{% endif %}>Library<span class="mono small">{{ book_count }} book{{ "s" if book_count != 1 }}</span></a>
+      <a href="/best" class="nav-item nav-sep"{% if page == "best" %} aria-current="page"{% endif %}>Best of</a>
+      <a href="/library" class="nav-item"{% if page == "library" %} aria-current="page"{% endif %}>Library<span class="mono small">{{ book_count }} book{{ "s" if book_count != 1 }}</span></a>
     </nav>
     <div class="side-status">
-      {% if page != "library" %}
+      {% if page not in ("library", "best") %}
       <p class="mono small">
         {% if is_running %}● printing now
         {% elif paused %}○ paused
@@ -50,6 +51,25 @@
 </div>
 {% block scripts %}{% endblock %}
 <script>
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-star]');
+    if (!btn) return;
+    const show = (on) => {
+      btn.setAttribute('aria-pressed', on);
+      const count = btn.closest('details')?.querySelector('[data-star-count]');
+      if (count) {
+        const n = btn.closest('details').querySelectorAll('[data-star][aria-pressed="true"]').length;
+        count.textContent = n ? '★ ' + n : '';
+      }
+    };
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    show(on);
+    const ok = await fetch('/favorites/' + encodeURIComponent(btn.dataset.star) + '/star', {
+      method: 'POST', body: new URLSearchParams({ on }),
+    }).then((r) => r.ok, () => false);
+    if (!ok) show(!on);
+    document.dispatchEvent(new CustomEvent('kiosk:star', { detail: { ok, on } }));
+  });
   setTimeout(() => {
     document.querySelectorAll('.flash').forEach(el => {
       el.style.transition = 'opacity .3s';

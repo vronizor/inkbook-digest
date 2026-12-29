@@ -103,6 +103,22 @@ CREATE TABLE IF NOT EXISTS pool_snapshots (
   words INTEGER NOT NULL,
   source TEXT NOT NULL DEFAULT 'live'
 );
+
+CREATE TABLE IF NOT EXISTS favorites (
+  reader_document_id TEXT PRIMARY KEY,
+  starred INTEGER NOT NULL,
+  pending INTEGER NOT NULL,
+  starred_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  title TEXT,
+  author TEXT,
+  source TEXT,
+  url TEXT,
+  original_url TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  position INTEGER
+);
 """
 
 ADDITIVE_ALTERS = (
@@ -229,6 +245,11 @@ def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
         (key, value, _now()),
     )
+
+
+def star_base_url(conn: sqlite3.Connection, base_url: str) -> str:
+    """BASE_URL, else the address the e-reader last used for the catalog: runs have no request to read it from."""
+    return base_url or get_setting(conn, "catalog_base_url") or ""
 
 
 def get_word_budget(conn: sqlite3.Connection) -> int:

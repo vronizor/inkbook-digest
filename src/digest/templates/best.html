@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% from "_star.html" import star %}
+{% block title %}Best of {{ year }} · Kiosk{% endblock %}
+{% block main %}
+<div class="best" data-year="{{ year }}">
+  <section class="lib-head">
+    <div>
+      <p class="hero-next">Best of {{ year }}</p>
+      <p class="mono small muted"><span id="star-total">{{ items|length }}</span> starred · {{ printed_count }} article{{ "s" if printed_count != 1 }} printed</p>
+    </div>
+    <nav class="seg" aria-label="Year">
+      {% for y in years %}<a href="/best?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}
+    </nav>
+  </section>
+
+  <div class="best-bar">
+    <nav class="seg" aria-label="View">
+      <a href="/best?year={{ year }}"{% if view == "starred" %} aria-current="page"{% endif %}>Starred</a>
+      <a href="/best?year={{ year }}&amp;view=all"{% if view == "all" %} aria-current="page"{% endif %}>All printed</a>
+      <a href="/best?year={{ year }}&amp;view=email"{% if view == "email" %} aria-current="page"{% endif %}>Email</a>
+    </nav>
+    <div class="best-actions">
+      {% if view == "starred" and items|length > 1 %}<button type="button" class="btn" id="reorder" aria-pressed="false">Reorder</button>{% endif %}
+      <button type="button" class="btn btn-solid" id="copy-email">Copy for email</button>
+    </div>
+  </div>
+  <p class="mono small" id="status" role="status" hidden></p>
+
+  {% if view == "starred" %}
+  {% if ordered %}<p class="mono small muted">Your own order. <button type="button" class="link-btn" id="reset-order">Back to oldest first</button></p>{% endif %}
+  {% if items %}
+  <ol class="fav-list" id="favorites">
+    {% for f in items %}
+    <li class="fav" data-id="{{ f.id }}">
+      {{ star(f) }}
+      <div class="fav-main">
+        {% if f.links %}<a class="fav-title" href="{{ f.links[0].url }}">{{ f.title }}</a>{% else %}<span class="fav-title">{{ f.title }}</span>{% endif %}
+        <p class="mono small muted">{% if f.byline %}{{ f.byline }} · {% endif %}{{ "issue of" if f.printed else "starred" }} {{ (f.read_at|when).split(",")[0] }}</p>
+        <input type="text" class="fav-note" data-field="note" value="{{ f.note }}" placeholder="Add a line for your friends" aria-label="Note for {{ f.title }}" maxlength="1000">
+        <div class="fav-links">
+          {% for l in f.links %}<a href="{{ l.url }}">{{ l.label|lower }}</a>{% endfor %}
+          <button type="button" data-edit aria-expanded="false">{{ "add original link" if f.wants_original else "edit" }}</button>
+          {% if f.other_year %}<button type="button" data-move="{{ f.other_year }}">move to {{ f.other_year }}</button>{% endif %}
+        </div>
+        <div class="fav-edit" hidden>
+          <label>Original link<input type="url" data-field="original_url" value="{{ f.original_url }}" placeholder="https://"></label>
+          <label>Title<input type="text" data-field="title" value="{{ f.title }}"></label>
+          <label>Author<input type="text" data-field="author" value="{{ f.author }}"></label>
+          <label>Source<input type="text" data-field="source" value="{{ f.source }}"></label>
+        </div>
+      </div>
+      <div class="fav-move">
+        <button type="button" data-shift="-1" aria-label="Move up: {{ f.title }}">↑</button>
+        <button type="button" data-shift="1" aria-label="Move down: {{ f.title }}">↓</button>
+        <button type="button" class="fav-grip" aria-hidden="true" tabindex="-1">≡</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">Nothing starred for {{ year }} yet. Star articles under <a href="/best?year={{ year }}&amp;view=all">All printed</a>, or tag them <code>{{ favorite_tag }}</code> in Reader.</p>
+  {% endif %}
+
+  {% elif view == "all" %}
+  <div>
+    {% for i in issues %}
+    <section class="issue-block">
+      <h2>{{ (i.sent_at|when).split(",")[0] }}{% if i.volume > 1 %} · vol. {{ i.volume }}{% endif %}</h2>
+      <ul class="star-list">
+        {% for a in i.articles %}<li>{{ star(a) }}<span>{% if a.url %}<a href="{{ a.url }}">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %} <span class="mono small muted">{{ a.url|domain }}</span></span></li>{% endfor %}
+      </ul>
+    </section>
+    {% else %}<p class="muted">Nothing printed in {{ year }}.</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div id="email" class="email-sheet"{% if view != "email" %} hidden{% endif %}>{% include "best_email.html" %}</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const root = document.querySelector('.best');
+  const year = root.dataset.year;
+  const email = document.getElementById('email');
+  const list = document.getElementById('favorites');
+  const status = document.getElementById('status');
+  let latest = 0;
+
+  function say(text) { status.textContent = text; status.hidden = !text; }
+
+  async function refreshEmail() {
+    const mine = ++latest;
+    const r = await fetch('/best/' + year + '/email').catch(() => null);
+    if (r && r.ok) {
+      const html = await r.text();
+      if (mine === latest) email.innerHTML = html;
+    }
+  }
+
+  async function post(url, data) {
+    const r = await fetch(url, { method: 'POST', body: new URLSearchParams(data) }).catch(() => null);
+    say(!r ? 'Not saved: Kiosk is unreachable.' : '');
+    if (r && r.ok) await refreshEmail();
+    return Boolean(r && r.ok);
+  }
+
+  document.addEventListener('kiosk:star', (e) => {
+    if (!e.detail.ok) { say('Star not saved.'); return; }
+    const total = document.getElementById('star-total');
+    total.textContent = Number(total.textContent) + (e.detail.on ? 1 : -1);
+    if (list) list.querySelectorAll('.fav').forEach((li) => {
+      li.classList.toggle('is-off', li.querySelector('[data-star]').getAttribute('aria-pressed') !== 'true');
+    });
+    refreshEmail();
+  });
+
+  function copyBySelection() {
+    const wasHidden = email.hidden;
+    email.hidden = false;
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById('email-body'));
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const ok = document.execCommand('copy');
+    sel.removeAllRanges();
+    email.hidden = wasHidden;
+    return ok;
+  }
+
+  document.getElementById('copy-email').addEventListener('click', async () => {
+    const n = email.querySelectorAll('#email-body > p').length - 1;
+    if (!n) { say('Nothing starred yet.'); return; }
+    let ok = false;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([document.getElementById('email-body').outerHTML], { type: 'text/html' }),
+        'text/plain': new Blob([document.getElementById('email-text').value], { type: 'text/plain' }),
+      })]);
+      ok = true;
+    } catch (e) {
+      ok = copyBySelection();
+    }
+    say(ok ? 'Copied ' + n + ' article' + (n === 1 ? '' : 's') + ', ready to paste.' : 'Copy failed. Select the text in the Email view instead.');
+  });
+
+  if (!list) return;
+
+  list.addEventListener('change', async (e) => {
+    const field = e.target.dataset.field;
+    if (!field) return;
+    const ok = await post('/favorites/' + encodeURIComponent(e.target.closest('.fav').dataset.id), { field, value: e.target.value });
+    e.target.classList.toggle('is-invalid', !ok);
+    if (!ok && status.hidden) say(field === 'original_url' ? 'Not saved: the link must start with http:// or https://.' : 'Not saved.');
+    if (ok && field === 'title') e.target.closest('.fav').querySelector('.fav-title').textContent = e.target.value;
+  });
+
+  const ids = () => [...list.children].map((li) => ['ids', li.dataset.id]);
+  const saveOrder = () => post('/best/' + year + '/order', ids());
+
+  list.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const li = btn.closest('.fav');
+    if ('edit' in btn.dataset) {
+      const panel = li.querySelector('.fav-edit');
+      panel.hidden = !panel.hidden;
+      btn.setAttribute('aria-expanded', !panel.hidden);
+      if (!panel.hidden) panel.querySelector('input').focus();
+    } else if (btn.dataset.move) {
+      if (await post('/favorites/' + encodeURIComponent(li.dataset.id), { field: 'year', value: btn.dataset.move })) location.reload();
+    } else if (btn.dataset.shift) {
+      if (btn.dataset.shift === '-1') li.previousElementSibling?.before(li); else li.nextElementSibling?.after(li);
+      btn.focus();
+      saveOrder();
+    }
+  });
+
+  document.getElementById('reset-order')?.addEventListener('click', async () => {
+    if (await post('/best/' + year + '/order', [])) location.reload();
+  });
+
+  const reorder = document.getElementById('reorder');
+  reorder?.addEventListener('click', () => {
+    const on = list.classList.toggle('is-ordering');
+    reorder.setAttribute('aria-pressed', on);
+    reorder.textContent = on ? 'Done' : 'Reorder';
+  });
+
+  list.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.fav-grip');
+    if (!grip) return;
+    e.preventDefault();
+    const li = grip.closest('.fav');
+    const before = ids().join();
+    let y = e.clientY;
+    let frame;
+    li.classList.add('is-dragging');
+    function step() {
+      const edge = 70;
+      if (y < edge) scrollBy(0, -10); else if (y > innerHeight - edge) scrollBy(0, 10);
+      const next = [...list.children].find((o) => o !== li && y < o.getBoundingClientRect().top + o.offsetHeight / 2);
+      if (next !== (li.nextElementSibling || undefined)) list.insertBefore(li, next || null);
+      frame = requestAnimationFrame(step);
+    }
+    const move = (ev) => { y = ev.clientY; };
+    const end = () => {
+      cancelAnimationFrame(frame);
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      li.classList.remove('is-dragging');
+      if (ids().join() !== before) saveOrder();
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+    frame = requestAnimationFrame(step);
+  });
+})();
+</script>
+{% endblock %}

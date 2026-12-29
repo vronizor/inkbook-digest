@@ -9,7 +9,7 @@ Both are exposed as **OPDS catalogs** so KOReader on the Inkbook (or any OPDS-aw
 
 A status dashboard at `http://<pi>:8080/` shows queue stats, history, runs, a 30-day chart, the library list, an upload form, and the OPDS feed URL. Trigger button for on-demand digest runs, Pause toggle blocks scheduled runs.
 
-See [SPEC.md](SPEC.md) through [SPEC_V6.md](SPEC_V6.md) for the full design.
+See [SPEC.md](SPEC.md) through [SPEC_V9.md](SPEC_V9.md) for the full design.
 
 ## What it does
 
@@ -54,6 +54,12 @@ Friends can get the Morning Paper by email (see [SPEC_V4.md](SPEC_V4.md)).
 
 Friends email links to your Reader library address; Reader only stores those as one-word emails. The intake job (hourly, or **Check now** on the dashboard) saves each link as a real article tagged with the sender's first name, plus `toepub` when their "links to pool" box is ticked, and archives the email. Forwarded newsletters are only tagged. Every subscriber with a Reader sender name is a sender: set it in the Subscribers table to the display name Reader shows as the email's author (Reader's API doesn't expose sender addresses; find a name with `python -m digest.intake --inspect 3` inside the container). Emails from the last 7 days are re-checked on every run, so setting a name later still catches recent emails. `INTAKE_SENDERS=Display Name|tag;…` remains for non-subscribers. See [SPEC_V6.md](SPEC_V6.md) and [SPEC_V7.md](SPEC_V7.md).
 
+### Stars and "Best of"
+
+Star articles from Editions, the Best of page, the link at the end of each article in the EPUB, or by tagging them `favorite` in Reader (`F` on the web). `/best` lists them per year, oldest read first or in your own order, with notes and a "Copy for email" button. Subscribers never see any of it. See [SPEC_V9.md](SPEC_V9.md).
+
+EPUBs built before v1.5 have no star link; `python -m digest.recover --since YYYY-MM-DD --force` rebuilds them.
+
 ### OPDS
 
 | Path | Returns |
@@ -96,6 +102,7 @@ In **server mode** (the container default) FastAPI runs the dashboard, the OPDS 
 READER_TOKEN=                       # https://readwise.io/access_token
 READER_TAG_TRIGGER=toepub
 READER_TAG_DONE=sent-to-inkbook
+READER_TAG_FAVORITE=favorite        # stars, synced both ways
 
 SMTP_HOST=smtp.protonmail.ch
 SMTP_PORT=587

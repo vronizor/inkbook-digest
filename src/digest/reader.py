@@ -46,19 +46,33 @@ class Reader:
             if not cursor:
                 break
 
+    def list_tagged_documents(self, tag: str) -> Iterator[dict]:
+        """Any category, without content; highlights and notes are left out."""
+        cursor: str | None = None
+        while True:
+            params = {"tag": tag} | ({"pageCursor": cursor} if cursor else {})
+            r = self._client.get(f"{BASE}/list/", params=params)
+            r.raise_for_status()
+            data = r.json()
+            for item in data.get("results", []):
+                if _has_tag(item, tag) and not item.get("parent_id"):
+                    yield item
+            cursor = data.get("nextPageCursor")
+            if not cursor:
+                break
+
     def list_queue(self, tag: str) -> list[dict]:
         """All toepub-tagged articles, fully materialized (queue is small)."""
         return list(self.list_tagged_articles(tag))
 
-    def get_document(self, doc_id: str) -> dict | None:
-        r = self._client.get(
-            f"{BASE}/list/", params={"id": doc_id, "withHtmlContent": "true"}
-        )
+    def get_document(self, doc_id: str, *, with_html: bool = True) -> dict | None:
+        params = {"id": doc_id} | ({"withHtmlContent": "true"} if with_html else {})
+        r = self._client.get(f"{BASE}/list/", params=params)
         if r.status_code == 429:
             wait = int(r.headers.get("Retry-After", "60"))
             log.info(f"rate limited, sleeping {wait}s")
             time.sleep(wait)
-            return self.get_document(doc_id)
+            return self.get_document(doc_id, with_html=with_html)
         r.raise_for_status()
         results = r.json().get("results", [])
         return results[0] if results else None
@@ -79,6 +93,10 @@ class Reader:
         if not body:
             return
         r = self._client.patch(f"{BASE}/update/{doc_id}/", json=body)
+        r.raise_for_status()
+
+    def set_tags(self, doc_id: str, tags: list[str]) -> None:
+        r = self._client.patch(f"{BASE}/update/{doc_id}/", json={"tags": tags})
         r.raise_for_status()
 
     def list_documents(self, *, category: str, updated_after: str) -> Iterator[dict]:

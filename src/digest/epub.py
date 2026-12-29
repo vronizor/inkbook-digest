@@ -21,6 +21,8 @@ a.source { color: #444; font-size: 0.85em; word-break: break-all; }
 img { max-width: 100%; height: auto; }
 blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; color: #555; }
 pre, code { font-family: monospace; font-size: 0.9em; }
+p.star { margin: 2em 0 1em; padding-top: 1.5em; border-top: 1px solid #000; text-align: center; }
+p.star a { display: inline-block; padding: 0.6em 1.2em; border: 1px solid #000; color: #000; text-decoration: none; font-weight: bold; }
 """.strip()
 
 _IMG_TAG_RE = re.compile(r'<img\b[^>]*\bsrc=["\']([^"\']+)["\'][^>]*>', re.IGNORECASE)
@@ -116,7 +118,7 @@ def _process_article_html(
     return new_html, total_bytes
 
 
-def _build_chapter_xhtml(item: dict, body_html: str) -> str:
+def _build_chapter_xhtml(item: dict, body_html: str, star_base: str = "") -> str:
     title = _safe_text(item.get("title")) or "(untitled)"
     author = _safe_text(item.get("author"))
     domain = _source_domain(item.get("source_url") or item.get("url"))
@@ -128,6 +130,11 @@ def _build_chapter_xhtml(item: dict, body_html: str) -> str:
                              f"{word_count} words" if word_count else "") if b]
     meta = " · ".join(meta_bits)
 
+    star = (
+        f'<p class="star"><a href="{_html_escape(star_base)}/star/{_html_escape(str(item["id"]))}">Star this article</a></p>'
+        if star_base and item.get("id") else ""
+    )
+
     return (
         f"<html><head><title>{_html_escape(title)}</title>"
         f'<link rel="stylesheet" href="style/style.css" type="text/css"/></head>'
@@ -136,6 +143,7 @@ def _build_chapter_xhtml(item: dict, body_html: str) -> str:
         f'<p class="meta">{_html_escape(meta)}</p>'
         f'<p><a class="source" href="{_html_escape(source_url)}">{_html_escape(source_url)}</a></p>'
         f"{body_html}"
+        f"{star}"
         f"</body></html>"
     )
 
@@ -155,6 +163,7 @@ def build_epub(
     out_path,
     image_soft_cap_mb: int,
     volume: int = 1,
+    star_base: str = "",
 ) -> None:
     book = epub.EpubBook()
     suffix = "" if volume == 1 else f"-vol-{volume}"
@@ -198,7 +207,7 @@ def build_epub(
                 file_name=f"chap_{idx}.xhtml",
                 lang="en",
             )
-            chap.content = _build_chapter_xhtml(article, processed_html)
+            chap.content = _build_chapter_xhtml(article, processed_html, star_base)
             chap.add_item(style)
             book.add_item(chap)
             chapters.append(chap)

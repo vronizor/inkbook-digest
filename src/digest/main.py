@@ -16,7 +16,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from digest import config, epub, intake, mailer, pool, schedule, sharing, store
+from digest import config, epub, favorites, intake, mailer, pool, schedule, sharing, store
 from digest.reader import Reader, tag_names, word_count as reader_word_count
 
 _PKG_DIR = Path(__file__).parent
@@ -150,7 +150,10 @@ def run_once(
             articles_only = [a for a, _ in selected]
             (cfg.data_dir / "epubs").mkdir(exist_ok=True)
             out_path = store.build_epub_path(cfg.data_dir, today.isoformat(), volume)
-            epub.build_epub(today, articles_only, out_path, cfg.image_soft_cap_mb, volume=volume)
+            epub.build_epub(
+                today, articles_only, out_path, cfg.image_soft_cap_mb, volume=volume,
+                star_base=store.star_base_url(conn, cfg.base_url),
+            )
             log.info(
                 f"epub built: {out_path} ({out_path.stat().st_size} bytes, "
                 f"vol {volume}, {total_words} words)"
@@ -304,6 +307,14 @@ async def lifespan(app: FastAPI):
         coalesce=True,
         max_instances=1,
         next_run_time=datetime.now(timezone.utc) + timedelta(minutes=2),
+    )
+    scheduler.add_job(
+        lambda: favorites.sync(cfg),
+        IntervalTrigger(minutes=60),
+        id=favorites.JOB_ID,
+        coalesce=True,
+        max_instances=1,
+        next_run_time=datetime.now(timezone.utc) + timedelta(minutes=3),
     )
     scheduler.start()
     log.info(

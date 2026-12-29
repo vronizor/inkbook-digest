@@ -44,6 +44,8 @@ class Config:
 
     extra_catalogs: tuple[tuple[str, str], ...] = ()
 
+    reader_tag_favorite: str = "favorite"
+
     share_tag: str = "toshare"
     share_sender_name: str = "Morning Paper"
     share_reply_to: str = ""
@@ -92,6 +94,7 @@ def load(*, require_smtp: bool = True) -> Config:
             reader_token=os.environ["READER_TOKEN"],
             reader_tag_trigger=os.environ.get("READER_TAG_TRIGGER", "toepub"),
             reader_tag_done=os.environ.get("READER_TAG_DONE", "sent-to-inkbook"),
+            reader_tag_favorite=os.environ.get("READER_TAG_FAVORITE", "").strip() or "favorite",
             smtp_host=os.environ.get("SMTP_HOST", "smtp.protonmail.ch"),
             smtp_port=int(os.environ.get("SMTP_PORT", "587")),
             smtp_user=os.environ.get("SMTP_USER", ""),

@@ -64,6 +64,12 @@ def recover(cfg: config.Config, since: date, *, dry_run: bool, force: bool) -> i
     finally:
         reader.close()
 
+    conn = store.connect(cfg.data_dir)
+    try:
+        star_base = store.star_base_url(conn, cfg.base_url)
+    finally:
+        conn.close()
+
     failures = 0
     for digest_id, sent_at, volume in targets:
         articles = [docs[i] for i in wanted[digest_id] if i in docs]
@@ -81,7 +87,8 @@ def recover(cfg: config.Config, since: date, *, dry_run: bool, force: bool) -> i
             continue
         out_path.parent.mkdir(parents=True, exist_ok=True)
         epub.build_epub(
-            date.fromisoformat(sent_at[:10]), ready, out_path, cfg.image_soft_cap_mb, volume=volume
+            date.fromisoformat(sent_at[:10]), ready, out_path, cfg.image_soft_cap_mb, volume=volume,
+            star_base=star_base,
         )
         sent_ts = datetime.fromisoformat(sent_at)
         if sent_ts.tzinfo is None:

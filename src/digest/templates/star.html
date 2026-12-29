@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if not title %}Not found{% elif starred %}Starred{% else %}Star removed{% endif %} · Kiosk</title>
+  <style>
+    body { margin: 0; padding: 18vh 24px 24px; background: #fff; color: #000; font-family: Literata, Georgia, serif; font-size: 20px; line-height: 1.4; text-align: center; }
+    h1 { margin: 0 0 12px; font-size: 34px; }
+    p { margin: 0 auto 20px; max-width: 24em; }
+    button { font: inherit; min-height: 52px; padding: 0 24px; border: 2px solid #000; border-radius: 4px; background: #fff; color: #000; }
+  </style>
+</head>
+<body>
+{% if not title %}
+  <h1>Article not found</h1>
+  <p>Kiosk has no record of this article.</p>
+{% elif starred %}
+  <h1>★ Starred</h1>
+  <p>{{ title }}</p>
+  <p>Go back to return to your book.</p>
+  <form method="post" action="/star/{{ doc_id }}/undo"><button type="submit">Undo</button></form>
+{% else %}
+  <h1>Star removed</h1>
+  <p>{{ title }}</p>
+  <form method="get" action="/star/{{ doc_id }}"><button type="submit">Star again</button></form>
+{% endif %}
+</body>
+</html>

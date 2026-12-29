@@ -33,6 +33,15 @@ def _base(cfg, request: Request) -> str:
     return cfg.base_url or str(request.base_url).rstrip("/")
 
 
+def _remember_base(cfg, conn, request: Request) -> None:
+    if cfg.base_url:
+        return
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    base = f"{proto}://{request.headers.get('host', request.url.netloc)}"
+    if store.get_setting(conn, "catalog_base_url") != base:
+        store.set_setting(conn, "catalog_base_url", base)
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -174,6 +183,7 @@ def digests_feed(request: Request) -> Response:
     base = _base(cfg, request)
     conn = store.connect(cfg.data_dir)
     try:
+        _remember_base(cfg, conn, request)
         rows = conn.execute(
             "SELECT id, sent_at, volume, article_count, total_words FROM digests "
             "WHERE status = 'sent' ORDER BY sent_at DESC"

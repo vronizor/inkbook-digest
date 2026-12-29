@@ -8,10 +8,10 @@ from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from digest import intake, library, pool, schedule, sharing, store
+from digest import favorites, intake, library, pool, schedule, sharing, store
 
 log = logging.getLogger(__name__)
 
@@ -127,11 +127,14 @@ def _editions(conn, limit: int) -> list[dict]:
     ids = [d[0] for d in digests]
     marks = ",".join("?" * len(ids))
     articles: dict[int, list[dict]] = {i: [] for i in ids}
-    for digest_id, title, url, words in conn.execute(
-        f"SELECT digest_id, title, url, word_count FROM sent_articles WHERE digest_id IN ({marks}) "
-        "ORDER BY rowid", ids,
+    for digest_id, doc_id, title, url, words, starred in conn.execute(
+        "SELECT a.digest_id, a.reader_document_id, a.title, a.url, a.word_count, COALESCE(f.starred, 0) "
+        "FROM sent_articles a LEFT JOIN favorites f ON f.reader_document_id = a.reader_document_id "
+        f"WHERE a.digest_id IN ({marks}) ORDER BY a.rowid", ids,
     ):
-        articles[digest_id].append({"title": title or "(untitled)", "url": url or "", "words": words})
+        articles[digest_id].append(
+            {"id": doc_id, "title": title or "(untitled)", "url": url or "", "words": words, "starred": bool(starred)}
+        )
     mailed: dict[int, dict[str, int]] = {i: {} for i in ids}
     for digest_id, status, n in conn.execute(
         f"SELECT digest_id, status, COUNT(DISTINCT email) FROM deliveries WHERE digest_id IN ({marks}) "
@@ -141,7 +144,7 @@ def _editions(conn, limit: int) -> list[dict]:
     return [
         {
             "id": d[0], "sent_at": d[1], "volume": d[2], "article_count": d[3], "total_words": d[4],
-            "status": d[5], "articles": articles[d[0]],
+            "status": d[5], "articles": articles[d[0]], "stars": sum(a["starred"] for a in articles[d[0]]),
             "mailed": mailed[d[0]].get("sent", 0), "mail_failed": mailed[d[0]].get("failed", 0),
         }
         for d in digests
@@ -311,6 +314,105 @@ def library_page(request: Request):
             "max_upload_mb": cfg.library_max_upload_mb,
         },
     )
+
+
+def _best_email(year: int, items: list[dict]) -> dict:
+    return {"heading": favorites.email_heading(year), "items": items, "text": favorites.email_text(year, items)}
+
+
+@router.get("/best", response_class=HTMLResponse)
+def best_page(request: Request, bg: BackgroundTasks, year: int | None = None, view: str = "starred"):
+    cfg = request.app.state.cfg
+    if view not in ("starred", "all", "email"):
+        view = "starred"
+    conn = store.connect(cfg.data_dir)
+    try:
+        side = _sidebar(cfg, conn, request)
+        years = favorites.years(conn, cfg.tz)
+        year = year or favorites.default_year(years, side["now"])
+        items = favorites.best_of(conn, cfg.tz, year)
+        issues = favorites.printed_issues(conn, cfg.tz, year)
+    finally:
+        conn.close()
+    bg.add_task(favorites.sync, cfg, max_age=favorites.SYNC_TTL)
+    return templates.TemplateResponse(
+        request, "best.html", {
+            **side,
+            "page": "best", "year": year, "years": years, "view": view,
+            "items": items, "issues": issues, "printed_count": sum(len(i["articles"]) for i in issues),
+            "ordered": any(f["position"] is not None for f in items),
+            "email": _best_email(year, items), "favorite_tag": cfg.reader_tag_favorite,
+        },
+    )
+
+
+@router.get("/best/{year}/email", response_class=HTMLResponse)
+def best_email(year: int, request: Request):
+    cfg = request.app.state.cfg
+    conn = store.connect(cfg.data_dir)
+    try:
+        items = favorites.best_of(conn, cfg.tz, year)
+    finally:
+        conn.close()
+    return templates.TemplateResponse(request, "best_email.html", {"email": _best_email(year, items)})
+
+
+@router.post("/best/{year}/order")
+def best_order(year: int, request: Request, ids: list[str] = Form([])) -> Response:
+    cfg = request.app.state.cfg
+    conn = store.connect(cfg.data_dir)
+    try:
+        favorites.set_order(conn, cfg.tz, year, ids)
+    finally:
+        conn.close()
+    return Response(status_code=204)
+
+
+@router.post("/favorites/{doc_id}/star")
+def favorite_star(doc_id: str, request: Request, bg: BackgroundTasks, on: bool = Form(...)) -> Response:
+    if _set_star(request, bg, doc_id, on) is None:
+        return JSONResponse({"error": "unknown article"}, status_code=404)
+    return JSONResponse({"starred": on})
+
+
+@router.post("/favorites/{doc_id}")
+def favorite_edit(doc_id: str, request: Request, field: str = Form(...), value: str = Form("")) -> Response:
+    conn = store.connect(request.app.state.cfg.data_dir)
+    try:
+        ok = favorites.update_field(conn, doc_id, field, value)
+    finally:
+        conn.close()
+    return Response(status_code=204) if ok else JSONResponse({"error": f"invalid {field}"}, status_code=400)
+
+
+def _set_star(request: Request, bg: BackgroundTasks, doc_id: str, on: bool) -> str | None:
+    cfg = request.app.state.cfg
+    conn = store.connect(cfg.data_dir)
+    try:
+        title = favorites.set_star(conn, doc_id, on)
+    finally:
+        conn.close()
+    if title is not None:
+        bg.add_task(favorites.push_pending, cfg)
+    return title
+
+
+def _star_page(request: Request, doc_id: str, title: str | None, starred: bool) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request, "star.html", {"doc_id": doc_id, "title": title, "starred": starred},
+        status_code=200 if title else 404, headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/star/{doc_id}", response_class=HTMLResponse)
+def star_from_epub(doc_id: str, request: Request, bg: BackgroundTasks):
+    """Target of the link at the end of each EPUB article; a GET that writes, because an EPUB can only link."""
+    return _star_page(request, doc_id, _set_star(request, bg, doc_id, True), True)
+
+
+@router.post("/star/{doc_id}/undo", response_class=HTMLResponse)
+def star_undo(doc_id: str, request: Request, bg: BackgroundTasks):
+    return _star_page(request, doc_id, _set_star(request, bg, doc_id, False), False)
 
 
 @router.get("/digests/{digest_id}/epub")

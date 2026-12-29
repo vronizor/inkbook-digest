@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_star.html" import star %}
 {% block main %}
 
 <div id="flashes">
@@ -115,6 +116,7 @@
         <span class="caret mono" aria-hidden="true"></span>
         <span class="edition-date">{{ (e.sent_at|when).split(",")[0] }}{% if e.volume > 1 %} · vol. {{ e.volume }}{% endif %}</span>
         <span class="mono small">{{ e.article_count }} art.</span>
+        <span class="mono small" data-star-count>{% if e.stars %}★ {{ e.stars }}{% endif %}</span>
         <span class="mono small">{{ "{:,}".format(e.total_words) }} words</span>
         <span class="mono small">{% if e.mailed %}emailed {{ e.mailed }}{% endif %}</span>
         {% if e.status != "sent" %}<span class="chip mono">{{ e.status }}</span>
@@ -122,11 +124,11 @@
       </summary>
       <div class="edition-body">
         {% if e.articles %}
-        <ol>
+        <ul class="star-list">
           {% for a in e.articles %}
-          <li>{% if a.url %}<a href="{{ a.url }}">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %} <span class="mono small muted">{{ a.url|domain }} · {{ "{:,}".format(a.words) }}</span></li>
+          <li>{{ star(a) }}<span>{% if a.url %}<a href="{{ a.url }}">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %} <span class="mono small muted">{{ a.url|domain }} · {{ "{:,}".format(a.words) }}</span></span></li>
           {% endfor %}
-        </ol>
+        </ul>
         {% endif %}
         {% if e.status == "sent" %}
         <p class="mono small"><a href="/digests/{{ e.id }}/epub">↓ EPUB</a> · <a href="/issues/{{ e.id }}/full" target="_blank">email: full</a> · <a href="/issues/{{ e.id }}/teaser" target="_blank">email: teaser</a></p>
